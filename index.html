@@ -86,8 +86,8 @@
   <script type="module">
     import flagsmith from "https://esm.sh/@flagsmith/flagsmith@latest";
 
-    // Replace with your Flagsmith Client-side Environment Key
-    const ENVIRONMENT_ID = "crsaHUaqSgCUgRJaZbQvNP";
+    // Flagsmith Production Client-side Environment Key
+    const ENVIRONMENT_ID = "crsaHUaqSgCugRJaZbQvNP";
     const FLAG_NAME = "sprint_framing";
 
     // Persistent anonymous user ID so Flagsmith links exposure + conversion
@@ -141,6 +141,8 @@
       try {
         if (typeof flagsmith.trackEvent === "function") {
           flagsmith.trackEvent(eventName);
+        } else if (typeof flagsmith.sendEvent === "function") {
+          flagsmith.sendEvent(eventName);
         }
         if (typeof flagsmith.flushEvents === "function") {
           await flagsmith.flushEvents();
@@ -155,13 +157,22 @@
         await flagsmith.init({
           environmentID: ENVIRONMENT_ID,
           identity: userId,
-          enableAnalytics: true,
+          enableEvents: true,
           defaultFlags: {
             [FLAG_NAME]: { enabled: true, value: "pomodoro_25" }
           }
         });
 
-        const variant = flagsmith.getValue(FLAG_NAME);
+        // Evaluate experiment flag to log exposure and flush immediately
+        const flag = typeof flagsmith.getExperimentFlag === "function"
+          ? flagsmith.getExperimentFlag(FLAG_NAME)
+          : { value: flagsmith.getValue(FLAG_NAME) };
+
+        if (typeof flagsmith.flushEvents === "function") {
+          await flagsmith.flushEvents();
+        }
+
+        const variant = flag?.value || "pomodoro_25";
         applyVariant(variant);
       } catch (err) {
         console.error("Flagsmith init failed, using default:", err);
