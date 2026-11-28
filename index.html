@@ -86,11 +86,9 @@
   <script type="module">
     import flagsmith from "https://esm.sh/@flagsmith/flagsmith@latest";
 
-    // Flagsmith Production Client-side Environment Key
     const ENVIRONMENT_ID = "crsaHUaqSgCugRJaZbQvNP";
     const FLAG_NAME = "sprint_framing";
 
-    // Persistent anonymous user ID so Flagsmith links exposure + conversion
     let userId = localStorage.getItem("pb_user_id");
     if (!userId) {
       userId = "user_" + (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
@@ -137,48 +135,39 @@
       startBtn.disabled = false;
     }
 
-   async function sendEvent(eventName) {
+    async function sendEvent(eventName) {
       try {
-        flagsmith.trackEvent(eventName, {});
-        await flagsmith.flushEvents();
+        if (typeof flagsmith.trackEvent === "function") {
+          flagsmith.trackEvent(eventName, {});
+        }
+        if (typeof flagsmith.flushEvents === "function") {
+          await flagsmith.flushEvents();
+        }
       } catch (err) {
         console.error("Event tracking error:", err);
       }
     }
 
     async function initApp() {
+      const timeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Flagsmith init timed out")), 3000)
+      );
+
       try {
-        await flagsmith.init({
-          environmentID: ENVIRONMENT_ID,
-          enableEvents: true,
-          defaultFlags: {
-            [FLAG_NAME]: { enabled: true, value: "pomodoro_25" }
-          }
-        });
+        await Promise.race([
+          (async () => {
+            await flagsmith.init({
+              environmentID: ENVIRONMENT_ID,
+              enableEvents: true,
+              defaultFlags: {
+                [FLAG_NAME]: { enabled: true, value: "pomodoro_25" }
+              }
+            });
+            await flagsmith.identify(userId);
+          })(),
+          timeout
+        ]);
 
-        await flagsmith.identify(userId);
-        const flag = flagsmith.getExperimentFlag(FLAG_NAME);
-        await flagsmith.flushEvents();
-
-        applyVariant(flag?.value || "pomodoro_25");
-      } catch (err) {
-        console.error("Flagsmith init failed, using default:", err);
-        applyVariant("pomodoro_25");
-      }
-    }
-
-    async function initApp() {
-      try {
-        await flagsmith.init({
-          environmentID: ENVIRONMENT_ID,
-          identity: userId,
-          enableEvents: true,
-          defaultFlags: {
-            [FLAG_NAME]: { enabled: true, value: "pomodoro_25" }
-          }
-        });
-
-        // Evaluate experiment flag to log exposure and flush immediately
         const flag = typeof flagsmith.getExperimentFlag === "function"
           ? flagsmith.getExperimentFlag(FLAG_NAME)
           : { value: flagsmith.getValue(FLAG_NAME) };
@@ -187,10 +176,9 @@
           await flagsmith.flushEvents();
         }
 
-        const variant = flag?.value || "pomodoro_25";
-        applyVariant(variant);
+        applyVariant(flag?.value || "pomodoro_25");
       } catch (err) {
-        console.error("Flagsmith init failed, using default:", err);
+        console.error("Flagsmith init fallback:", err);
         applyVariant("pomodoro_25");
       }
     }
