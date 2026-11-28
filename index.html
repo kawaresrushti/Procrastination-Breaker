@@ -137,18 +137,33 @@
       startBtn.disabled = false;
     }
 
-    async function sendEvent(eventName) {
+   async function sendEvent(eventName) {
       try {
-        if (typeof flagsmith.trackEvent === "function") {
-          flagsmith.trackEvent(eventName);
-        } else if (typeof flagsmith.sendEvent === "function") {
-          flagsmith.sendEvent(eventName);
-        }
-        if (typeof flagsmith.flushEvents === "function") {
-          await flagsmith.flushEvents();
-        }
+        flagsmith.trackEvent(eventName, {});
+        await flagsmith.flushEvents();
       } catch (err) {
         console.error("Event tracking error:", err);
+      }
+    }
+
+    async function initApp() {
+      try {
+        await flagsmith.init({
+          environmentID: ENVIRONMENT_ID,
+          enableEvents: true,
+          defaultFlags: {
+            [FLAG_NAME]: { enabled: true, value: "pomodoro_25" }
+          }
+        });
+
+        await flagsmith.identify(userId);
+        const flag = flagsmith.getExperimentFlag(FLAG_NAME);
+        await flagsmith.flushEvents();
+
+        applyVariant(flag?.value || "pomodoro_25");
+      } catch (err) {
+        console.error("Flagsmith init failed, using default:", err);
+        applyVariant("pomodoro_25");
       }
     }
 
